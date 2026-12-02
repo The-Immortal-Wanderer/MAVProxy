@@ -1,0 +1,223 @@
+# Demonstration note: the Auracle repository is private, so this runner cannot install the
+# engine from it. The engine (Auracle develop 5c61ffd) is vendored in vendor/ as a wheel instead.
+# Written by `auracle init --ci`.
+# Auracle is pinned to 5c61ffddccb4aa99cc716c34e9858a7de1307e09, the engine that wrote this file. To move the pin,
+# delete auracle-analysis.yml and auracle-publish.yml, then run `auracle init --ci`
+# with a newer engine.
+# A push to demo-base runs every test and stores the test map for that commit.
+# A pull request into demo-base restores the map for its merge base and runs only the
+# tests its change needs. This workflow has read-only permissions; the check and the
+# comment are posted by auracle-publish.yml.
+name: Auracle analysis
+
+on:
+  push:
+    branches: [demo-base]
+  pull_request:
+    branches: [demo-base]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auracle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Without this, pytest writes __pycache__ into the checkout, and Auracle refuses a
+  # checkout with untracked files unless the project ignores them.
+  PYTHONDONTWRITEBYTECODE: "1"
+  AURACLE_ENGINE: "./vendor/auracle-0.0.0-py3-none-any.whl[execution]"
+  AURACLE_SERVER: "auracle-server @ git+https://github.com/The-Immortal-Wanderer/Auracle@5c61ffddccb4aa99cc716c34e9858a7de1307e09#subdirectory=backend"
+
+jobs:
+  map:
+    name: Run every test and store the test map
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Auracle and this project
+        # Edit the project line if your tests need more than this installs.
+        run: |
+          # --force-reinstall: the engine's version number does not change between
+          # commits, so pip would keep an older one a reused runner already has.
+          python -m pip install --force-reinstall "$AURACLE_ENGINE"
+          python -m pip install -e . pytest
+          # Keep files the install wrote (such as *.egg-info) out of Auracle's
+          # source check: the checkout was clean before it.
+          git ls-files --others --exclude-standard --directory | sed 's|^|/|' >> .git/info/exclude
+
+      - name: Run every test
+        id: full
+        run: |
+          mkdir -p "$RUNNER_TEMP/auracle"
+          status=0
+          auracle run \
+            --repository . \
+            --repository-id "repo:github/$GITHUB_REPOSITORY" \
+            --base "$GITHUB_SHA" \
+            --head "$GITHUB_SHA" \
+            --config auracle.yml \
+            --python "$(command -v python)" \
+            --output "$RUNNER_TEMP/auracle/run.json" \
+            --full || status=$?
+          if [ "$status" -ge 4 ]; then
+            echo "::error::Auracle could not finish the run (exit $status); its reason is above."
+            exit "$status"
+          fi
+          if [ -f ".auracle/graphs/$GITHUB_SHA.json" ]; then
+            echo "map=built" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No test map was built for $GITHUB_SHA, so pull requests based on it run every test."
+          fi
+
+      - name: Store the test map for this commit
+        if: steps.full.outputs.map == 'built'
+        uses: actions/cache/save@v4
+        with:
+          path: .auracle
+          key: auracle-map-${{ github.sha }}
+
+      # Optional: send the run to an Auracle dashboard. Set the repository variable
+      # AURACLE_SERVICE to the dashboard's address and the secret AURACLE_UPLOAD_TOKEN
+      # to a token from its Settings. A fork's pull request gets no secrets and skips it.
+      - name: Send the run to the Auracle dashboard
+        if: vars.AURACLE_SERVICE != ''
+        continue-on-error: true
+        env:
+          AURACLE_SERVICE: ${{ vars.AURACLE_SERVICE }}
+          AURACLE_UPLOAD_TOKEN: ${{ secrets.AURACLE_UPLOAD_TOKEN }}
+        run: |
+          if [ -z "$AURACLE_UPLOAD_TOKEN" ]; then
+            echo "::notice::No AURACLE_UPLOAD_TOKEN secret, so the run was not sent to the dashboard."
+            exit 0
+          fi
+          python -m pip install --force-reinstall "$AURACLE_SERVER"
+          auracle upload \
+            --repository . \
+            --run "$RUNNER_TEMP/auracle/run.json" \
+            --service "$AURACLE_SERVICE"
+
+  analyze:
+    name: Run the tests this change needs
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find the merge base
+        id: base
+        env:
+          BASE_TIP: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: echo "sha=$(git merge-base "$BASE_TIP" "$HEAD_SHA")" >> "$GITHUB_OUTPUT"
+
+      # The merge base's own map if it has one; otherwise the newest stored map, which
+      # Auracle uses only if it is an ancestor of the merge base. With no usable map,
+      # every test runs.
+      - name: Restore the test map
+        uses: actions/cache/restore@v4
+        with:
+          path: .auracle
+          key: auracle-map-${{ steps.base.outputs.sha }}
+          restore-keys: auracle-map-
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Auracle and this project
+        # Edit the project line if your tests need more than this installs.
+        run: |
+          # --force-reinstall: the engine's version number does not change between
+          # commits, so pip would keep an older one a reused runner already has.
+          python -m pip install --force-reinstall "$AURACLE_ENGINE"
+          python -m pip install -e . pytest
+          # Keep files the install wrote (such as *.egg-info) out of Auracle's
+          # source check: the checkout was clean before it.
+          git ls-files --others --exclude-standard --directory | sed 's|^|/|' >> .git/info/exclude
+
+      - name: Run the selected tests
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/auracle"
+          status=0
+          auracle run \
+            --repository . \
+            --repository-id "repo:github/$GITHUB_REPOSITORY" \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --config auracle.yml \
+            --python "$(command -v python)" \
+            --output "$RUNNER_TEMP/auracle/run.json" || status=$?
+          if [ "$status" -ge 4 ]; then
+            echo "::error::Auracle could not finish the run (exit $status); its reason is above."
+            exit "$status"
+          fi
+
+      - name: Package the report
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          status=0
+          auracle report --repository . --format json \
+            > "$RUNNER_TEMP/auracle/report.json" || status=$?
+          if [ "$status" -ge 4 ]; then
+            echo "::error::Auracle could not report the run (exit $status); its reason is above."
+            exit "$status"
+          fi
+          auracle ci package \
+            --report "$RUNNER_TEMP/auracle/report.json" \
+            --repository "$GITHUB_REPOSITORY" \
+            --base-sha "$BASE_SHA" \
+            --head-sha "$HEAD_SHA" \
+            --pull-request "$PULL_REQUEST" \
+            --repository-root . \
+            --output "$RUNNER_TEMP/auracle/auracle-ci.json" \
+            --summary >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auracle-ci-report
+          path: ${{ runner.temp }}/auracle/auracle-ci.json
+          if-no-files-found: error
+          retention-days: 1
+
+      # Optional: send the run to an Auracle dashboard. Set the repository variable
+      # AURACLE_SERVICE to the dashboard's address and the secret AURACLE_UPLOAD_TOKEN
+      # to a token from its Settings. A fork's pull request gets no secrets and skips it.
+      - name: Send the run to the Auracle dashboard
+        if: vars.AURACLE_SERVICE != ''
+        continue-on-error: true
+        env:
+          AURACLE_SERVICE: ${{ vars.AURACLE_SERVICE }}
+          AURACLE_UPLOAD_TOKEN: ${{ secrets.AURACLE_UPLOAD_TOKEN }}
+        run: |
+          if [ -z "$AURACLE_UPLOAD_TOKEN" ]; then
+            echo "::notice::No AURACLE_UPLOAD_TOKEN secret, so the run was not sent to the dashboard."
+            exit 0
+          fi
+          python -m pip install --force-reinstall "$AURACLE_SERVER"
+          auracle upload \
+            --repository . \
+            --run "$RUNNER_TEMP/auracle/run.json" \
+            --service "$AURACLE_SERVICE"

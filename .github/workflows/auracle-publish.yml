@@ -1,0 +1,60 @@
+# Demonstration note: the Auracle repository is private, so this runner cannot install the
+# engine from it. The engine (Auracle develop 5c61ffd) is vendored in vendor/ as a wheel instead.
+# Written by `auracle init --ci`.
+# Auracle is pinned to 5c61ffddccb4aa99cc716c34e9858a7de1307e09, the engine that wrote this file. To move the pin,
+# delete auracle-analysis.yml and auracle-publish.yml, then run `auracle init --ci`
+# with a newer engine.
+# Posts the check and the comment for each pull request analysed by
+# auracle-analysis.yml. It runs from demo-base and never checks out or runs the pull
+# request's code; the report it posts says it came from that code.
+name: Auracle publish
+
+on:
+  workflow_run:
+    workflows: ["Auracle analysis"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Post the check and comment
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: write
+      pull-requests: write
+    env:
+      AURACLE_ENGINE: "./vendor/auracle-0.0.0-py3-none-any.whl[execution]"
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Demonstration only: check out the default branch (never the pull request) to reach vendor/.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: vendor
+
+      - name: Install Auracle
+        # --force-reinstall: the engine's version number does not change between commits,
+        # so pip would keep an older one a reused runner already has.
+        run: python -m pip install --force-reinstall "$AURACLE_ENGINE"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: auracle-ci-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/auracle-ci
+
+      - name: Post the check and comment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: auracle ci publish --artifact "$RUNNER_TEMP/auracle-ci/auracle-ci.json"
