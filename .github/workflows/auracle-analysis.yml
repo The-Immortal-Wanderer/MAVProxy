@@ -52,6 +52,8 @@ jobs:
           # --force-reinstall: the engine's version number does not change between
           # commits, so pip would keep an older one a reused runner already has.
           python -m pip install --force-reinstall "$AURACLE_ENGINE"
+          # setup.py lists the cesium package, which is an uninitialised submodule at this commit.
+          mkdir -p MAVProxy/modules/mavproxy_cesium
           python -m pip install -e . pytest
           # Keep files the install wrote (such as *.egg-info) out of Auracle's
           # source check: the checkout was clean before it.
@@ -147,6 +149,8 @@ jobs:
           # --force-reinstall: the engine's version number does not change between
           # commits, so pip would keep an older one a reused runner already has.
           python -m pip install --force-reinstall "$AURACLE_ENGINE"
+          # setup.py lists the cesium package, which is an uninitialised submodule at this commit.
+          mkdir -p MAVProxy/modules/mavproxy_cesium
           python -m pip install -e . pytest
           # Keep files the install wrote (such as *.egg-info) out of Auracle's
           # source check: the checkout was clean before it.
