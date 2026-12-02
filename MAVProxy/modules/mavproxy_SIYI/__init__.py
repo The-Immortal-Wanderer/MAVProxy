@@ -752,7 +752,7 @@ autoflag:
         if len(args) == 0:
             print(usage)
             return
-        if args[0] in CONNECTION_REQUIRED_COMMANDS and self.sock is None:
+        if args[0] in CONNECTION_REQUIRED_COMMANDS or self.sock is None:
             command = "siyi " + " ".join(args)
             print("SIYI: camera control is disconnected; run 'siyi connect' "
                   "before '%s'" % command)
