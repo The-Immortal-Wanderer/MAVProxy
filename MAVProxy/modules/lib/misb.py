@@ -95,7 +95,7 @@ def _decode(packet, offset):
             earth = [[sum(platform[i][k]*relative[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
             horizontal = math.hypot(earth[0][0], earth[1][0])
             camera_pitch = math.atan2(-earth[2][0], horizontal)
-            camera_yaw = math.atan2(earth[1][0], earth[0][0]) if horizontal > 1e-8 else math.atan2(-earth[0][1], earth[1][1])
+            camera_yaw = math.atan2(earth[2][0], earth[0][0]) if horizontal > 1e-8 else math.atan2(-earth[0][1], earth[1][1])
             camera_roll = math.atan2(earth[2][1], earth[2][2]) if horizontal > 1e-8 else 0
             # Shared projection/OSD uses level-referenced roll/pitch and
             # vehicle-relative yaw, unlike MISB's full body-relative rotation.

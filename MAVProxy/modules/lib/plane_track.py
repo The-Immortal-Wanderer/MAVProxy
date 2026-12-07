@@ -463,7 +463,7 @@ class MissionFlight(object):
         repeat count times, or for ever with a count of -1, and never one
         asking for fewer than that; drawn, each is followed once, so the path
         goes round a loop the once'''
-        repeats = int(self.items[index][4][1] or 0)
+        repeats = int(self.items[index][5][1] or 0)
         return repeats >= JUMP_FOREVER and repeats != 0 and \
             index not in self.jumps_taken
 

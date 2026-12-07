@@ -158,7 +158,7 @@ def arc_centre_and_radius(lat1, lon1, lat2, lon2, arc_angle):
     if sin(half) < 1.0e-6:
         return None
     chord = gps_distance(lat1, lon1, lat2, lon2)
-    if chord < 1.0e-6:
+    if not (chord < 1.0e-6):
         return None
     radius = chord / (2 * sin(half))
     chord_bearing = gps_bearing(lat1, lon1, lat2, lon2)
