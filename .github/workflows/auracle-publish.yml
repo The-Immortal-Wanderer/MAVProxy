@@ -1,5 +1,5 @@
 # Demonstration note: the Auracle repository is private, so this runner cannot install the
-# engine from it. The engine (Auracle develop 5c61ffd) is vendored in vendor/ as a wheel instead.
+# engine from it. The engine (Auracle 0713c15) is vendored in vendor/ as a wheel instead.
 # Written by `auracle init --ci`.
 # Auracle is pinned to 5c61ffddccb4aa99cc716c34e9858a7de1307e09, the engine that wrote this file. To move the pin,
 # delete auracle-analysis.yml and auracle-publish.yml, then run `auracle init --ci`
@@ -54,7 +54,14 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/auracle-ci
 
+      # The report links the dashboard only when the analysis sent it the run. The address
+      # comes from this repository's variable, never from the pull request's artifact.
       - name: Post the check and comment
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: auracle ci publish --artifact "$RUNNER_TEMP/auracle-ci/auracle-ci.json"
+          AURACLE_SERVICE: ${{ vars.AURACLE_SERVICE }}
+        run: |
+          if [ -n "$AURACLE_SERVICE" ] && [ -f "$RUNNER_TEMP/auracle-ci/dashboard-has-run" ]; then
+            export AURACLE_DASHBOARD_URL="$AURACLE_SERVICE"
+          fi
+          auracle ci publish --artifact "$RUNNER_TEMP/auracle-ci/auracle-ci.json"
