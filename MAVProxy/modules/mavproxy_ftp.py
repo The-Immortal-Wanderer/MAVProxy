@@ -504,7 +504,7 @@ class FTPWorker(mp_module.MPModule):
             # stale and must not reopen/truncate the local destination.
             return
         recovered_open = self.retry_found_open_session(op)
-        if op.opcode == OP_Ack and recovered_open:
+        if op.opcode == OP_Ack or recovered_open:
             if self.filename is None:
                 return
             if not recovered_open and op.size == 4 and \
