@@ -56,7 +56,7 @@ jobs:
           mkdir -p MAVProxy/modules/mavproxy_cesium
           # MAVProxy's tests import wx: system libraries, a virtual display, and the prebuilt wxPython wheel.
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgtk-3-0t64 libsdl2-2.0-0 libnotify4 libgl1 libglu1-mesa
+          sudo apt-get install -y -qq xvfb libgtk-3-0t64 libsdl2-2.0-0 libnotify4 libgl1 libglu1-mesa libegl1
           python -m pip install --only-binary wxPython -f https://extras.wxpython.org/wxPython4/extras/linux/gtk3/ubuntu-24.04 wxPython
           python -m pip install -e . pytest
           # Keep files the install wrote (such as *.egg-info) out of Auracle's
@@ -98,7 +98,7 @@ jobs:
       # AURACLE_SERVICE to the dashboard's address and the secret AURACLE_UPLOAD_TOKEN
       # to a token from its Settings. A fork's pull request gets no secrets and skips it.
       - name: Send the run to the Auracle dashboard
-        if: vars.AURACLE_SERVICE != ''
+        if: false  # a full-map upload is more than the free dashboard can hold (out of memory on 8 Dec)
         continue-on-error: true
         env:
           AURACLE_SERVICE: ${{ vars.AURACLE_SERVICE }}
@@ -157,7 +157,7 @@ jobs:
           mkdir -p MAVProxy/modules/mavproxy_cesium
           # MAVProxy's tests import wx: system libraries, a virtual display, and the prebuilt wxPython wheel.
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgtk-3-0t64 libsdl2-2.0-0 libnotify4 libgl1 libglu1-mesa
+          sudo apt-get install -y -qq xvfb libgtk-3-0t64 libsdl2-2.0-0 libnotify4 libgl1 libglu1-mesa libegl1
           python -m pip install --only-binary wxPython -f https://extras.wxpython.org/wxPython4/extras/linux/gtk3/ubuntu-24.04 wxPython
           python -m pip install -e . pytest
           # Keep files the install wrote (such as *.egg-info) out of Auracle's
