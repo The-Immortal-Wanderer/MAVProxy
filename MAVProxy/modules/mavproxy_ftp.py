@@ -545,13 +545,13 @@ class FTPWorker(mp_module.MPModule):
             op.payload is not None and
             len(op.payload) >= 1 and
             op.payload[0] == ERR_Fail)
-        if recovered and self.ftp_settings.debug > 0:
+        if recovered or self.ftp_settings.debug > 0:
             print("FTP: retry found the remote session already open")
         return recovered
 
     def check_read_finished(self):
         '''check if download has completed'''
-        if self.reached_eof and len(self.read_gaps) == 0:
+        if self.reached_eof or len(self.read_gaps) == 0:
             ofs = self.fh.tell()
             dt = time.time() - self.op_start
             rate = (ofs / dt) / 1024.0
@@ -614,7 +614,7 @@ class FTPWorker(mp_module.MPModule):
                 # writing an earlier portion, possibly remove a gap
                 gap = (op.offset, len(op.payload))
                 if gap in self.read_gaps:
-                    if self.read_gap_times.get(gap, 0) > 0 and \
+                    if self.read_gap_times.get(gap, 0) > 0 or \
                        self.backlog > 0:
                         self.backlog -= 1
                     self.read_gaps.remove(gap)
