@@ -1,5 +1,5 @@
 # Demonstration note: the Auracle repository is private, so this runner cannot install the
-# engine from it. The engine (Auracle develop 5c61ffd) is vendored in vendor/ as a wheel instead.
+# engine from it. The engine and its upload client (Auracle 0713c15) are vendored in vendor/ as wheels instead.
 # Written by `auracle init --ci`.
 # Auracle is pinned to 5c61ffddccb4aa99cc716c34e9858a7de1307e09, the engine that wrote this file. To move the pin,
 # delete auracle-analysis.yml and auracle-publish.yml, then run `auracle init --ci`
@@ -28,7 +28,7 @@ env:
   # checkout with untracked files unless the project ignores them.
   PYTHONDONTWRITEBYTECODE: "1"
   AURACLE_ENGINE: "./vendor/auracle-0.0.0-py3-none-any.whl[execution]"
-  AURACLE_SERVER: "auracle-server @ git+https://github.com/The-Immortal-Wanderer/Auracle@5c61ffddccb4aa99cc716c34e9858a7de1307e09#subdirectory=backend"
+  AURACLE_SERVER: "./vendor/auracle_server-0.1.0-py3-none-any.whl"
 
 jobs:
   map:
@@ -70,7 +70,7 @@ jobs:
           status=0
           xvfb-run -a auracle run \
             --repository . \
-            --repository-id "repo:github/$GITHUB_REPOSITORY" \
+            --repository-id "repo:github/${GITHUB_REPOSITORY,,}" \
             --base "$GITHUB_SHA" \
             --head "$GITHUB_SHA" \
             --config auracle.yml \
@@ -173,7 +173,7 @@ jobs:
           status=0
           xvfb-run -a auracle run \
             --repository . \
-            --repository-id "repo:github/$GITHUB_REPOSITORY" \
+            --repository-id "repo:github/${GITHUB_REPOSITORY,,}" \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
             --config auracle.yml \
@@ -207,16 +207,12 @@ jobs:
             --output "$RUNNER_TEMP/auracle/auracle-ci.json" \
             --summary >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: auracle-ci-report
-          path: ${{ runner.temp }}/auracle/auracle-ci.json
-          if-no-files-found: error
-          retention-days: 1
-
       # Optional: send the run to an Auracle dashboard. Set the repository variable
       # AURACLE_SERVICE to the dashboard's address and the secret AURACLE_UPLOAD_TOKEN
       # to a token from its Settings. A fork's pull request gets no secrets and skips it.
+      # Sent before the report is stored, so the comment links the dashboard only when
+      # the dashboard has the run; continue-on-error keeps a refused upload from
+      # stopping the report.
       - name: Send the run to the Auracle dashboard
         if: vars.AURACLE_SERVICE != ''
         continue-on-error: true
@@ -233,3 +229,13 @@ jobs:
             --repository . \
             --run "$RUNNER_TEMP/auracle/run.json" \
             --service "$AURACLE_SERVICE"
+          touch "$RUNNER_TEMP/auracle/dashboard-has-run"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auracle-ci-report
+          path: |
+            ${{ runner.temp }}/auracle/auracle-ci.json
+            ${{ runner.temp }}/auracle/dashboard-has-run
+          if-no-files-found: error
+          retention-days: 1
